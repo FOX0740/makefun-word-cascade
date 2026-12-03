@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Cascade — catch the rain, spell the words</title>
+<style>
+  :root {
+    --ink: #f4efe4;
+    --ink-dim: #b9b2a0;
+    --bg: #141a2e;
+    --panel: #1e2742;
+    --panel-2: #27324f;
+    --gold: #f5c542;
+    --teal: #4fd1c5;
+    --coral: #ff7a6b;
+    --violet: #a78bfa;
+    --line: #3a4668;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--ink);
+    -webkit-user-select: none; user-select: none;
+  }
+  #app { display: flex; gap: 18px; height: 100%; padding: 18px 22px; }
+  /* ---------- left column ---------- */
+  #side { width: 400px; flex: none; display: flex; flex-direction: column; gap: 12px; }
+  h1 { margin: 2px 0 0; font-size: 44px; line-height: 1; letter-spacing: 1px; }
+  h1 .drop { color: var(--teal); }
+  .tagline { margin: 0; font-size: 17px; color: var(--ink-dim); }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 12px 14px;
+  }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .label { font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: var(--ink-dim); }
+  #score { font-size: 44px; font-weight: 800; line-height: 1; color: var(--gold); }
+  #timer { font-size: 44px; font-weight: 800; line-height: 1; }
+  #timer.low { color: var(--coral); }
+  #multiplier { font-size: 20px; font-weight: 700; color: var(--violet); }
+  #bonusWord { font-size: 22px; font-weight: 800; letter-spacing: 3px; color: var(--gold); }
+  #bonusWord.done { color: var(--teal); text-decoration: line-through; }
+  .bonus-note { font-size: 14px; color: var(--ink-dim); }
+  /* word tray */
+  #tray {
+    min-height: 64px; display: flex; align-items: center; justify-content: center;
+    gap: 4px; font-size: 40px; font-weight: 800; letter-spacing: 6px;
+    background: var(--panel-2); border: 2px dashed var(--line); border-radius: 14px;
+    padding: 8px 10px; text-transform: uppercase;
+  }
+  #tray.empty { color: var(--ink-dim); font-size: 18px; letter-spacing: 1px; font-weight: 600; }
+  #tray.good { border-color: var(--teal); color: var(--teal); }
+  #tray.bad { border-color: var(--coral); color: var(--coral); animation: shake .3s; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  #feedback { min-height: 26px; font-size: 18px; font-weight: 700; text-align: center; }
+  #feedback.good { color: var(--teal); }
+  #feedback.bad { color: var(--coral); }
+  #feedback.info { color: var(--gold); }
+  .btnrow { display: flex; gap: 10px; }
+  button {
+    flex: 1; font: inherit; font-size: 19px; font-weight: 800; color: var(--ink);
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 8px; cursor: pointer;
+  }
+  button:hover { border-color: var(--teal); }
+  button.primary { background: var(--teal); color: #0c1a18; border-color: var(--teal); }
+  button:disabled { opacity: .45; cursor: default; }
+  #foundList { font-size: 15px; color: var(--ink-dim); line-height: 1.5; min-height: 22px; }
+  #foundList b { color: var(--ink); }
+  /* ---------- well ---------- */
+  #wellWrap { flex: 1; display: flex; flex-direction: column; }
+  #wellHead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  #wellHead .label { font-size: 14px; }
+  #level { font-size: 20px; font-weight: 800; color: var(--teal); }
+  #well {
+    flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(8, 1fr);
+    gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px;
+  }
+  .cell {
+    display: flex; align-items: center; justify-content: center;
+    font-size: 34px; font-weight: 800; border-radius: 10px;
+    background: var(--panel-2); color: var(--ink); cursor: pointer;
+    transition: transform .08s, background .12s;
+  }
+  .cell:hover { transform: scale(1.06); }
+  .cell.falling { background: #31406b; color: #cdd8f5; animation: drop .45s ease-out; }
+  @keyframes drop { from { transform: translateY(-26px); opacity: .4; } to { transform: none; opacity: 1; } }
+  .cell.selected { background: var(--teal); color: #0c1a18; transform: scale(1.08); }
+  .cell.golden { background: #6b5518; color: var(--gold); border: 2px solid var(--gold); }
+  .cell.golden.selected { background: var(--gold); color: #3a2c00; }
+  .cell.pop { animation: pop .35s ease-out; }
+  @keyframes pop { 50% { transform: scale(1.25); opacity: .6; } 100% { transform: scale(0); opacity: 0; } }
+  .cell.empty { background: transparent; cursor: default; }
+  .cell.danger { box-shadow: inset 0 0 0 2px var(--coral); }
+  /* ---------- overlays ---------- */
+  .overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 13, 26, .82); z-index: 10;
+  }
+  .overlay[hidden] { display: none; }
+  .sheet {
+    width: 640px; max-width: 92vw; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 18px; padding: 28px 32px; text-align: center;
+  }
+  .sheet h2 { margin: 0 0 6px; font-size: 40px; }
+  .sheet p { font-size: 18px; line-height: 1.55; color: var(--ink-dim); margin: 10px 0; }
+  .sheet p b, .sheet p strong { color: var(--ink); }
+  .sheet .big { font-size: 64px; font-weight: 800; color: var(--gold); line-height: 1.1; }
+  .sheet .keys { font-size: 16px; }
+  .sheet .keys kbd {
+    background: var(--panel-2); border: 1px solid var(--line); border-bottom-width: 3px;
+    border-radius: 6px; padding: 2px 8px; font: inherit; font-weight: 700; color: var(--ink);
+  }
+  .sheet button { margin-top: 14px; padding: 14px 26px; font-size: 22px; }
+  .rules { text-align: left; font-size: 18px; line-height: 1.6; color: var(--ink-dim); }
+  .rules b { color: var(--ink); }
+  .rules .gold { color: var(--gold); font-weight: 700; }
+  .rules .teal { color: var(--teal); font-weight: 700; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="side">
+    <div>
+      <h1>WORD <span class="drop">CASCADE</span></h1>
+      <p class="tagline">Letters rain down. Catch them in order. Spell words before the well overflows.</p>
+    </div>
+    <div class="card">
+      <div class="row"><span class="label">Score</span><span class="label">Time left</span></div>
+      <div class="row"><span id="score">0</span><span id="timer">90</span></div>
+      <div class="row" style="margin-top:6px">
+        <span class="label">Combo</span><span id="multiplier">×1</span>
+        <span class="label">Level</span><span id="level">1</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row"><span class="label">Bonus word · +150</span><span id="bonusWord">—</span></div>
+      <div class="bonus-note">Spell the bonus word before time runs out for a big bonus.</div>
+    </div>
+    <div id="tray" class="empty">click letters in the well to build a word</div>
+    <div id="feedback" aria-live="polite"></div>
+    <div class="btnrow">
+      <button id="submitBtn" class="primary" type="button">Spell it! ⏎</button>
+      <button id="clearBtn" type="button">Clear ⌫</button>
+    </div>
+    <div class="card"><span class="label">Words found</span><div id="foundList">—</div></div>
+  </div>
+  <div id="wellWrap">
+    <div id="wellHead"><span class="label">The well — click letters to spell · 3 letters or more</span><span id="wellCount"></span></div>
+    <div id="well" role="grid" aria-label="Letter well"></div>
+  </div>
+</div>
+
+<div class="overlay" id="titleOverlay">
+  <div class="sheet">
+    <h2>WORD CASCADE</h2>
+    <p><b>Letters rain into the well.</b> Click them in order to spell a word, then press <b>Spell it!</b></p>
+    <div class="rules">
+      <p>🌧️ <b>Rain never stops</b> — a new letter drops every second or so. If any column reaches the red line, the well overflows and the round ends. When vowels pile up, the rain sends consonants instead, so the well stays spellable.</p>
+      <p>✨ <b>Words score</b> <span class="teal">length² × 10</span>. Spell fast in a row to raise your <b>combo ×2, ×3…</b></p>
+      <p>⭐ <b>Golden letters</b> are worth double. Spell the <span class="gold">bonus word</span> for +150.</p>
+      <p>⏱️ <b>90 seconds</b> a round. How many words can you catch?</p>
+    </div>
+    <p class="keys"><kbd>Click</kbd> letters &nbsp;·&nbsp; <kbd>Enter</kbd> spell &nbsp;·&nbsp; <kbd>Backspace</kbd> clear &nbsp;·&nbsp; <kbd>R</kbd> restart</p>
+    <button id="startBtn" class="primary" type="button">▶ Start the rain</button>
+  </div>
+</div>
+
+<div class="overlay" id="overOverlay" hidden>
+  <div class="sheet">
+    <h2 id="overTitle">Time's up!</h2>
+    <div class="big" id="finalScore">0</div>
+    <p id="overStats"></p>
+    <p id="bestLine"></p>
+    <button id="againBtn" class="primary" type="button">↻ Play again</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
